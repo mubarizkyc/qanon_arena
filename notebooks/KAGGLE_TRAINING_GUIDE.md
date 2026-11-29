@@ -95,6 +95,22 @@ ls -la adapters/a1
 
 ## 7. Run the Four-Version Evaluation (G03 — M2 + A1)
 
+Before evaluation in a fresh Kaggle notebook, install the repository runtime and verify the package versions:
+
+```bash
+cd /kaggle/working/qanon_arena
+python -m pip install -r requirements.txt
+python -c "import torch, transformers, peft; print('torch', torch.__version__, 'cuda', torch.cuda.is_available()); print('transformers', transformers.__version__); print('peft', peft.__version__)"
+nvidia-smi
+```
+
+The public `Qwen/Qwen3-4B-Instruct-2507` model should download without a Hugging Face secret in normal Kaggle conditions. Use an `HF_TOKEN` secret only if Hub rate limits or private mirror access require it. The evaluation adapter path must exist after the adapter ZIP is extracted:
+
+```bash
+find /kaggle/input -path '*/adapters/a1/adapter_config.json' -print
+find /kaggle/input -path '*/adapters/a1/adapter_model.safetensors' -print
+```
+
 Run all four configurations (`V1`–`V4`) across all three fixed seeds (`13`, `42`, `2026`) from the `qanon_arena/` root using the official `hf` backend:
 
 ```bash

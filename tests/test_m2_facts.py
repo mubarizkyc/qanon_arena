@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from agent.memory import get_memory
 from agent.memory.m0_window import WindowMemory
 from agent.memory.m2_facts import FactMemory, _fact_embedding
+from agent.backend_compat import prepare_chat_template_ids
 
 
 class FactMemoryTests(unittest.TestCase):
@@ -432,6 +433,21 @@ class FactMemoryTests(unittest.TestCase):
         )
         self.assertIn("A user turn", result.text)
         self.assertFalse(hasattr(memory, "facts"))
+
+    def test_chat_template_mapping_is_normalized_to_input_ids_tensor(self):
+        class FakeTensor:
+            def __init__(self):
+                self.device_moves = []
+
+            def to(self, device):
+                self.device_moves.append(device)
+                return self
+
+        ids = FakeTensor()
+        normalized = prepare_chat_template_ids({"input_ids": ids}, "cuda")
+
+        self.assertIs(normalized, ids)
+        self.assertEqual(ids.device_moves, ["cuda"])
 
 
 if __name__ == "__main__":

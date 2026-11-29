@@ -2,9 +2,9 @@
 langgraph>=0.4,<2
 pyyaml>=6
 torch>=2.3
-transformers>=4.51          # Qwen3 support
-accelerate>=0.30
-peft>=0.13
+transformers>=4.51,<5       # Qwen3 support
+accelerate>=0.30,<2
+peft>=0.13,<0.22            # matches the PEFT 0.21-era adapter metadata
 bitsandbytes>=0.43; platform_system == "Linux"
 # optional, for Langfuse / Arize Phoenix dashboards:
 #   pip install opentelemetry-sdk opentelemetry-exporter-otlp

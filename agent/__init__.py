@@ -11,12 +11,13 @@ from harness.common import load_config
 
 from .graph import LegalAgent
 from .memory import get_memory
+from .backend_compat import install_hf_backend_compat
 
 
 def build_agent(memory: str = "M0", backend: str | None = None, adapter_path: str | None = None,
                 seed: int = 13, tracer=None, cfg: dict | None = None) -> LegalAgent:
     cfg = cfg or load_config()
-    be = make_backend(backend, adapter_path, cfg)
+    be = install_hf_backend_compat(make_backend(backend, adapter_path, cfg))
     return LegalAgent(get_memory(memory), be, cfg=cfg, tracer=tracer, seed=seed)
 
 

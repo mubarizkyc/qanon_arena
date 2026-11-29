@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run your four versions with the three fixed seeds on the practice (dev) set.
 #   bash scripts/run_all.sh <GROUP> <MEMORY> <ADAPTER> <ADAPTER_PATH> [split] [backend]
-#   bash scripts/run_all.sh G07 M2 A1 ./adapters/a1
+#   bash scripts/run_all.sh G03 M2 A1 /path/to/adapters/a1
 set -euo pipefail
 GROUP=${1:?group id, e.g. G07}
 MEM=${2:?your memory type: M1, M2 or M3}
