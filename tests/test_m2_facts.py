@@ -61,6 +61,51 @@ class FactMemoryTests(unittest.TestCase):
         self.assertTrue(any(fact["key"] == "incident_date" for fact in facts))
         self.assertTrue(any(fact["key"] == "section:ppc" for fact in facts))
 
+    def test_extracts_dates_sections_roles_relationships_locations_and_case_ids(self):
+        self.memory.reset("session")
+        self.memory.write(
+            "session",
+            1,
+            "The hearing is on 3 Mar. 2025. I am the complainant. "
+            "My brother was there. The incident took place at my shop in Karachi. "
+            "I live in Hyderabad. Someone took my phone. The matter is about theft. "
+            "s. 379 PPC and section 380 PPC apply. Case No. 235/2000.",
+            answer=None,
+            state={},
+        )
+
+        facts = self.memory.facts["session"]
+        keys = {(fact["category"], fact["key"]) for fact in facts}
+        values = {fact["value"] for fact in facts}
+
+        self.assertIn(("dates", "hearing_date"), keys)
+        self.assertIn(("parties", "role:complainant"), keys)
+        self.assertIn(("parties", "relationship:brother"), keys)
+        self.assertIn(("location", "incident_location"), keys)
+        self.assertIn(("location", "user_location"), keys)
+        self.assertIn(("offence", "incident_details"), keys)
+        self.assertIn(("sections", "section:ppc"), keys)
+        self.assertIn(("other", "case_identifier"), keys)
+        self.assertIn("3 Mar. 2025", values)
+        self.assertIn("Hyderabad", values)
+        self.assertIn("235/2000", values)
+        self.assertTrue(any(value.startswith("theft") for value in values))
+
+    def test_generic_case_note_is_not_a_case_identifier(self):
+        self.memory.reset("session")
+        self.memory.write(
+            "session",
+            1,
+            "I am preparing a case note on section 338H. "
+            "The case number is still unknown.",
+            answer=None,
+            state={},
+        )
+
+        self.assertFalse(
+            any(fact["category"] == "other" for fact in self.memory.facts["session"])
+        )
+
     def test_retrieves_relevant_fact_on_a_later_turn(self):
         self.memory.reset("session")
         self.memory.write(
@@ -77,7 +122,34 @@ class FactMemoryTests(unittest.TestCase):
         self.assertTrue(result.items)
         self.assertIn("3 March 2025", result.retrieval_hint)
 
-    def test_rejects_category_incompatible_facts(self):
+    def test_category_mismatch_is_a_soft_preference(self):
+        self.memory.reset("session")
+        self.memory.write(
+            "session",
+            1,
+            "I need help with a matter about waiver or compounding of offences.",
+            answer=None, state={},
+        )
+
+        result = self.memory.read(
+            "session",
+            "Which section applies to my matter?",
+            100,
+            lambda text: len(text.split()),
+        )
+
+        self.assertIn("waiver or compounding", result.text)
+        self.assertEqual(len(result.items), 1)
+        self.assertEqual(
+            self.memory.last_read_diagnostics["category_mismatches"], 1
+        )
+        item = result.items[0]
+        self.assertAlmostEqual(
+            item["score"],
+            item["recency"] + item["importance"] + item["relevance"],
+        )
+
+    def test_retrieves_a_paraphrased_follow_up(self):
         self.memory.reset("session")
         self.memory.write(
             "session", 1, "The incident happened on 3 March 2025.",
@@ -85,11 +157,60 @@ class FactMemoryTests(unittest.TestCase):
         )
 
         result = self.memory.read(
-            "session", "Where was the incident location?", 100, lambda text: len(text.split())
+            "session",
+            "When did this event take place?",
+            100,
+            lambda text: len(text.split()),
         )
 
-        self.assertEqual(result.text, "")
+        self.assertIn("3 March 2025", result.text)
+        self.assertTrue(result.items)
+
+    def test_unrelated_fact_does_not_pass_the_relevance_threshold(self):
+        self.memory.reset("session")
+        self.memory.facts["session"] = [
+            self._record(
+                "unrelated",
+                "blue bicycle",
+                category="other",
+                key="case_detail",
+                importance=10,
+            )
+        ]
+
+        result = self.memory.read(
+            "session", "quantum mechanics", 100, lambda text: len(text.split())
+        )
+
         self.assertEqual(result.items, [])
+        self.assertEqual(result.text, "")
+        self.assertEqual(
+            self.memory.last_read_diagnostics["rejected_threshold"], 1
+        )
+
+    def test_read_diagnostics_explain_candidate_rejection(self):
+        self.memory.reset("session")
+        inactive = self._record(
+            "inactive",
+            "blue bicycle",
+            category="other",
+            key="case_detail",
+        )
+        inactive["status"] = "conflicting"
+        self.memory.facts["session"] = [inactive]
+
+        result = self.memory.read(
+            "session", "quantum mechanics", 100, lambda text: len(text.split())
+        )
+
+        self.assertEqual(result.items, [])
+        self.assertEqual(self.memory.last_read_diagnostics["rejected_status"], 1)
+        self.assertEqual(
+            self.memory.last_read_diagnostics["candidate_details"][0][
+                "rejection_reason"
+            ],
+            "inactive_status",
+        )
 
     def test_recency_changes_ranking(self):
         recent = self._record("recent", "incident date 3 March 2025", age_hours=0)
@@ -393,6 +514,67 @@ class FactMemoryTests(unittest.TestCase):
         self.assertEqual(
             [item["fact_id"] for item in read_twice.items], ["z-id", "a-id"]
         )
+
+    def test_category_preference_breaks_only_equal_score_ties(self):
+        fixed_now = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        self.memory._now = lambda: fixed_now
+        preferred = self._record(
+            "preferred", "incident date 3 March 2025", age_hours=0
+        )
+        mismatch = self._record(
+            "mismatch",
+            "incident date 3 March 2025",
+            category="other",
+            key="case_detail",
+            age_hours=0,
+        )
+        mismatch["embedding"] = dict(preferred["embedding"])
+        self.memory.facts["session"] = [mismatch, preferred]
+
+        result = self.memory.read(
+            "session",
+            "When was the incident date?",
+            100,
+            lambda text: len(text.split()),
+        )
+
+        self.assertEqual(
+            [item["fact_id"] for item in result.items],
+            ["preferred", "mismatch"],
+        )
+        self.assertEqual(result.items[0]["score"], result.items[1]["score"])
+
+    def test_higher_scoring_category_mismatch_ranks_above_compatible_fact(self):
+        fixed_now = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        self.memory._now = lambda: fixed_now
+        compatible = self._record(
+            "lower-compatible",
+            "incident date 3 March 2025",
+            category="dates",
+            importance=5,
+        )
+        mismatch = self._record(
+            "higher-mismatch",
+            "incident date 3 March 2025",
+            category="other",
+            key="case_detail",
+            importance=10,
+        )
+        mismatch["embedding"] = dict(compatible["embedding"])
+        self.memory.facts["session"] = [compatible, mismatch]
+
+        result = self.memory.read(
+            "session",
+            "When was the incident date?",
+            100,
+            lambda text: len(text.split()),
+        )
+
+        self.assertEqual(
+            [item["fact_id"] for item in result.items],
+            ["higher-mismatch", "lower-compatible"],
+        )
+        self.assertGreater(result.items[0]["score"], result.items[1]["score"])
 
     def test_low_score_threshold_injects_no_facts(self):
         memory = FactMemory(min_score_threshold=2.1)

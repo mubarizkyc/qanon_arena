@@ -52,28 +52,36 @@ score(m | q) = α × recency(m) + β × importance(m) + γ × relevance(m,q)
 - **Importance:** deterministic rating from the table in §1, divided by 10 to
   normalize it to 0–1.
 - **Relevance:** cosine similarity, clamped to 0–1, between normalized sparse
-  bag-of-words vectors made from fact text/category context and query text. This
-  deterministic lexical embedding uses the Python standard library only: no extra
-  package, downloaded model, GPU, or external legal knowledge. It is not a
-  semantic-language model, so paraphrases without shared terms may score poorly.
-- **Hard filters:** exact session ID; `valid=True` and `status="active"`; and,
-  when the query clearly signals a category, compatible categories. Ambiguous
-  queries do not impose a category filter. Date keys use the nearest recognized
-  event cue in the date's sentence, so incident and hearing dates in one message
-  remain separate.
-- **Minimum score:** `2.1` on the 0–3 scale is the initial implementation choice,
-  not an instructor-prescribed number. A fact with zero relevance can score at
-  most 2.0, so it cannot pass this threshold. Facts below the threshold are
-  excluded even when a higher-scoring fact passes. The constructor allows a
-  different threshold from 0 to 3.
-- **Selection:** rank highest first; if the highest eligible fact is below the
-  threshold, return no facts. Otherwise add facts in rank order only when the
-  complete rendered text still fits `memory_budget_tokens`, using the supplied
-  `count_tokens` callback. Lower-ranked facts can still be selected if a higher
-  ranked fact does not fit. Equal scores retain fact insertion order; UUID values
+  bag-of-words vectors made from fact text/category context and query text.
+  Deterministic token aliases normalize common legal and conversational variants
+  (for example, `when`/`date`, `where`/`location`, and `law`/`section`). This uses
+  the Python standard library only; it is not a learned semantic model and cannot
+  reliably match arbitrary paraphrases.
+- **Hard filters:** exact session ID; `valid=True`; and `status="active"`.
+  Category compatibility is a stable ranking tie-breaker after the score, not a
+  rejection rule or score component. Date keys use the nearest recognized event
+  cue in the date's sentence, so incident and hearing dates in one message remain
+  separate.
+- **Minimum score:** `2.07` on the 0–3 scale was selected by a fine threshold
+  sweep on the development set; it is not an instructor-prescribed number. At
+  2.07, the replay had strict source-turn-provenance precision of 1.00, fact
+  recall of 0.667, F1 of 0.800, and a dependency-turn hit rate of 1.00. At 2.08,
+  precision remained 1.00 but fact recall fell to 0.650 and one of 40
+  dependency turns had no retrieved fact. At 2.02, recall was also 0.667 but
+  precision fell to 0.816. These labels use `depends_on_turns` as a provenance
+  proxy, not a human judgment that each individual fact is semantically
+  relevant. The constructor accepts a threshold from 0 to 3.
+- **Selection:** rank by final score, with category compatibility used only to
+  break equal-score ties. Exclude every candidate below the threshold, then add
+  candidates in rank order only when the complete rendered text fits
+  `memory_budget_tokens`, using the supplied `count_tokens` callback. Lower-ranked
+  facts can still be selected if a higher-ranked fact does not fit. UUID values
   are identifiers only and never decide ranking.
 - **Access timestamps:** update `last_accessed_at` only for facts actually
   returned. User-origin memory returns `doc_ids=[]`; it does not authorize citations.
+- **Diagnostics:** `FactMemory.last_read_diagnostics` reports filter counts,
+  candidate score components, category compatibility, threshold outcomes, and
+  budget outcomes for up to 100 candidates per read.
 
 `retrieval_hint` contains the selected user-provided fact values to help the fixed
 retriever find matching material. It does not contain retrieved content.

@@ -12,19 +12,21 @@ from typing import Callable
 from .base import Memory, MemoryRead
 
 MONTHS = (
-    "January|February|March|April|May|June|July|August|September|October|"
-    "November|December"
+    "Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|"
+    "Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|"
+    "Nov(?:ember)?|Dec(?:ember)?"
 )
 DATE_PATTERN = (
     rf"\d{{4}}-\d{{1,2}}-\d{{1,2}}"
-    rf"|\d{{1,2}}(?:st|nd|rd|th)?\s+(?:{MONTHS})\s+\d{{4}}"
-    rf"|(?:{MONTHS})\s+\d{{1,2}}(?:st|nd|rd|th)?[,]?\s+\d{{4}}"
+    rf"|\d{{1,2}}(?:st|nd|rd|th)?\s+(?:{MONTHS})\.?\s+\d{{4}}"
+    rf"|(?:{MONTHS})\.?\s+\d{{1,2}}(?:st|nd|rd|th)?[,]?\s+\d{{4}}"
     rf"|\d{{1,2}}[/-]\d{{1,2}}[/-]\d{{2,4}}"
 )
 DATE_RE = re.compile(rf"\b(?:{DATE_PATTERN})\b", re.IGNORECASE)
+SECTION_NUMBER = r"\d+[a-z]?(?:\([^)]+\))*"
 SECTION_RE = re.compile(
-    r"\bsections?\s+\d+[a-z]?(?:\([^)]+\))?"
-    r"(?:\s*(?:,|and|&)\s*\d+[a-z]?(?:\([^)]+\))?)*",
+    rf"\b(?:sections?|ss?\.?)\s*{SECTION_NUMBER}"
+    rf"(?:\s*(?:,|and|&)\s*{SECTION_NUMBER})*",
     re.IGNORECASE,
 )
 ROLE_RE = re.compile(
@@ -39,7 +41,7 @@ SELF_ROLE_RE = re.compile(
 RELATION_RE = re.compile(
     r"\bmy\s+(?P<relation>neighbou?r|brother|sister|spouse|wife|husband|"
     r"mother|father|son|daughter|cousin|friend|colleague|landlord|tenant|"
-    r"partner|parent|child)\b",
+    r"partner|parent|child|uncle|aunt|nephew|niece)\b",
     re.IGNORECASE,
 )
 ALLEGED_OFFENCE_RE = re.compile(
@@ -52,6 +54,13 @@ SOMEONE_EVENT_RE = re.compile(
     r"\b(?:someone|somebody|a person|an unknown person)\s+[^.;!?]{2,160}",
     re.IGNORECASE,
 )
+MATTER_DETAILS_RE = re.compile(
+    r"\b(?:matter|case|legal\s+issue|problem|dispute)\s+"
+    r"(?:(?:is|was)\s+)?"
+    r"(?:about|involving|concerning|regarding)\s+"
+    r"(?P<value>[^.;!?]{2,240})",
+    re.IGNORECASE,
+)
 PASSIVE_EVENT_RE = re.compile(
     r"\b(?:my|the)\s+[\w'-]+(?:\s+[\w'-]+){0,3}\s+"
     r"(?:was|were)\s+(?:taken|stolen|damaged|lost|threatened|injured|broken)"
@@ -60,8 +69,14 @@ PASSIVE_EVENT_RE = re.compile(
 )
 INCIDENT_LOCATION_RE = re.compile(
     r"\b(?:incident|event|it|this)\s+"
-    r"(?:happened|occurred|took\s+place)\s+(?:at|in|near)\s+"
+    r"(?:happened|occurred|took\s+place|was)\s+(?:at|in|near)\s+"
     r"(?P<value>[^,.;!?]+)",
+    re.IGNORECASE,
+)
+PERSONAL_LOCATION_RE = re.compile(
+    r"\b(?:I|we|my\s+family|my\s+shop|my\s+home)\s+"
+    r"(?:live|lives|stay|stays|reside|resides|am|are|is|located)\s+"
+    r"(?:in|at|near)\s+(?P<value>[^,.;!?]+)",
     re.IGNORECASE,
 )
 PLACE_RE = re.compile(
@@ -71,8 +86,8 @@ PLACE_RE = re.compile(
     re.IGNORECASE,
 )
 CASE_ID_RE = re.compile(
-    r"\b(?:case|file|reference)\s+(?:number|no\.?|#)\s*"
-    r"(?P<value>[A-Za-z0-9/-]+)",
+    r"\b(?:case|file|reference)\s+(?:number\b|no\b\.?|#)\s*[:#]?\s*"
+    r"(?P<value>(?=[A-Za-z0-9/-]*\d)[A-Za-z0-9/-]+)",
     re.IGNORECASE,
 )
 CORRECTION_CUE_RE = re.compile(
@@ -107,6 +122,74 @@ STOP_WORDS = {
     "was", "we", "were", "with",
     "you", "your", "yours",
 }
+TOKEN_ALIASES = {
+    "dates": "date",
+    "when": "date",
+    "day": "date",
+    "month": "date",
+    "year": "date",
+    "dated": "date",
+    "locations": "location",
+    "where": "location",
+    "place": "location",
+    "address": "location",
+    "city": "location",
+    "who": "party",
+    "person": "party",
+    "parties": "party",
+    "complainants": "party",
+    "complainant": "party",
+    "accuseds": "party",
+    "accused": "party",
+    "victims": "party",
+    "victim": "party",
+    "witnesses": "party",
+    "witness": "party",
+    "defendant": "party",
+    "respondent": "party",
+    "sections": "statute",
+    "section": "statute",
+    "statute": "statute",
+    "provisions": "statute",
+    "provision": "statute",
+    "acts": "statute",
+    "act": "statute",
+    "codes": "statute",
+    "code": "statute",
+    "laws": "statute",
+    "law": "statute",
+    "offence": "offense",
+    "offences": "offense",
+    "crime": "offense",
+    "crimes": "offense",
+    "allegation": "offense",
+    "allegations": "offense",
+    "happened": "happen",
+    "happens": "happen",
+    "occurred": "happen",
+    "occurs": "happen",
+    "occur": "happen",
+    "took": "happen",
+    "incidents": "event",
+    "incident": "event",
+    "events": "event",
+    "event": "event",
+    "matters": "event",
+    "matter": "event",
+    "issues": "event",
+    "issue": "event",
+    "disputes": "event",
+    "dispute": "event",
+    "case": "event",
+    "theft": "theft",
+    "stole": "theft",
+    "stolen": "theft",
+    "steal": "theft",
+    "thefts": "theft",
+    "robbery": "theft",
+    "robberies": "theft",
+    "robbed": "theft",
+}
 
 IMPORTANCE_BY_CATEGORY = {
     "parties": 8,
@@ -130,7 +213,7 @@ QUERY_CATEGORY_PATTERNS = {
         re.IGNORECASE,
     ),
     "sections": re.compile(
-        r"\b(?:section|sections|act|provision|statute|code)\b",
+        r"\b(?:section|sections|act|law|laws|provision|statute|code)\b",
         re.IGNORECASE,
     ),
     "location": re.compile(
@@ -152,7 +235,7 @@ class _Candidate:
 
 def _tokens(text: str) -> list[str]:
     return [
-        token
+        TOKEN_ALIASES.get(token, token)
         for token in WORD_RE.findall(text.casefold())
         if token not in STOP_WORDS
     ]
@@ -171,7 +254,10 @@ def _fact_embedding(category: str, key: str, value: str) -> dict[str, float]:
     context = {
         "parties": "party person who complainant accused victim witness relationship",
         "dates": "date day month year when happened happen occurred incident",
-        "offence": "offence crime incident allegation event happened took place",
+        "offence": (
+            "offence crime incident allegation event matter issue problem "
+            "happened took place"
+        ),
         "sections": "section legal provision act code",
         "location": "location place where incident happened",
         "other": "case detail identifier",
@@ -333,7 +419,8 @@ class FactMemory(Memory):
     BETA = 1.0
     GAMMA = 1.0
     RECENCY_DECAY_PER_HOUR = 0.99
-    DEFAULT_MIN_SCORE_THRESHOLD = 2.1
+    DEFAULT_MIN_SCORE_THRESHOLD = 2.07
+    DIAGNOSTIC_CANDIDATE_LIMIT = 100
 
     def __init__(self, min_score_threshold: float | None = None):
         threshold = (
@@ -345,12 +432,14 @@ class FactMemory(Memory):
             raise ValueError("min_score_threshold must be between 0 and 3.")
         self.min_score_threshold = threshold
         self.facts: dict[str, list[dict]] = {}
+        self.last_read_diagnostics: dict[str, object] = {}
 
     def _now(self) -> datetime:
         return datetime.now(timezone.utc)
 
     def reset(self, session_id: str) -> None:
         self.facts[session_id] = []
+        self.last_read_diagnostics = {}
 
     def _extract(self, user_msg: str) -> list[_Candidate]:
         candidates: list[_Candidate] = []
@@ -430,17 +519,29 @@ class FactMemory(Memory):
 
         event_matches = list(SOMEONE_EVENT_RE.finditer(user_msg))
         event_matches.extend(PASSIVE_EVENT_RE.finditer(user_msg))
+        event_matches.extend(MATTER_DETAILS_RE.finditer(user_msg))
         for match in event_matches:
             candidates.append(_Candidate(
-                "offence", "incident_details", _value(match.group(0)),
+                "offence", "incident_details",
+                _value(match.groupdict().get("value") or match.group(0)),
                 IMPORTANCE_BY_CATEGORY["offence"],
                 _correction_near(user_msg, match.start(), match.end(), "offence"),
             ))
 
-        location_matches = list(INCIDENT_LOCATION_RE.finditer(user_msg))
+        location_matches = [
+            (match, "incident_location")
+            for match in INCIDENT_LOCATION_RE.finditer(user_msg)
+        ]
+        location_matches.extend(
+            (match, "user_location")
+            for match in PERSONAL_LOCATION_RE.finditer(user_msg)
+        )
         if event_matches:
-            location_matches.extend(PLACE_RE.finditer(user_msg))
-        for match in location_matches:
+            location_matches.extend(
+                (match, "incident_location")
+                for match in PLACE_RE.finditer(user_msg)
+            )
+        for match, location_key in location_matches:
             place = _value(match.group("value"))
             if _is_negated_value(
                 user_msg, match.start("value"), place
@@ -450,7 +551,7 @@ class FactMemory(Memory):
             place = re.sub(r"\b(?:on|at|in|near|from)\s*$", "", place, flags=re.IGNORECASE)
             if place:
                 candidates.append(_Candidate(
-                    "location", "incident_location", place,
+                    "location", location_key, place,
                     IMPORTANCE_BY_CATEGORY["location"],
                     _correction_near(user_msg, match.start(), match.end(), "location"),
                 ))
@@ -655,53 +756,125 @@ class FactMemory(Memory):
         budget_tokens: int,
         count_tokens: Callable[[str], int],
     ) -> MemoryRead:
+        counts = {
+            "candidates_seen": 0,
+            "rejected_session_id": 0,
+            "rejected_validity": 0,
+            "rejected_status": 0,
+            "category_mismatches": 0,
+            "scored": 0,
+            "threshold_accepted": 0,
+            "rejected_threshold": 0,
+            "rejected_budget": 0,
+            "selected": 0,
+        }
+        candidate_details: list[dict[str, object]] = []
+        diagnostics: dict[str, object] = {
+            "query_categories": [],
+            "budget_tokens": budget_tokens,
+            **counts,
+            "candidate_details": candidate_details,
+        }
+        self.last_read_diagnostics = diagnostics
         if budget_tokens <= 0:
+            diagnostics["rejection"] = "non_positive_budget"
             return MemoryRead()
 
         query_embedding = _embedding(query)
         compatible_categories = _query_categories(query)
+        diagnostics["query_categories"] = sorted(compatible_categories)
         now = self._now()
         eligible = []
         for fact in self.facts.get(session_id, []):
+            counts["candidates_seen"] += 1
+            detail: dict[str, object] = {
+                "fact_id": fact.get("fact_id"),
+                "category": fact.get("category"),
+                "key": fact.get("key"),
+                "value": fact.get("value"),
+            }
             if fact.get("session_id") != session_id:
+                counts["rejected_session_id"] += 1
+                detail["rejection_reason"] = "session_id_mismatch"
+                if len(candidate_details) < self.DIAGNOSTIC_CANDIDATE_LIMIT:
+                    candidate_details.append(detail)
                 continue
-            if not fact.get("valid") or fact.get("status") != "active":
+            if not fact.get("valid"):
+                counts["rejected_validity"] += 1
+                detail["rejection_reason"] = "invalid"
+                if len(candidate_details) < self.DIAGNOSTIC_CANDIDATE_LIMIT:
+                    candidate_details.append(detail)
                 continue
-            if (
-                compatible_categories
-                and fact.get("category") not in compatible_categories
-                and fact.get("category") != "other"
-            ):
+            if fact.get("status") != "active":
+                counts["rejected_status"] += 1
+                detail["rejection_reason"] = "inactive_status"
+                if len(candidate_details) < self.DIAGNOSTIC_CANDIDATE_LIMIT:
+                    candidate_details.append(detail)
                 continue
+            category_compatible = (
+                not compatible_categories
+                or fact.get("category") in compatible_categories
+            )
+            if not category_compatible:
+                counts["category_mismatches"] += 1
             components = self._score(fact, query_embedding, now)
-            eligible.append((components["score"], fact, components))
+            detail.update(category_compatible=category_compatible, **components)
+            if len(candidate_details) < self.DIAGNOSTIC_CANDIDATE_LIMIT:
+                candidate_details.append(detail)
+            eligible.append((
+                components["score"], category_compatible, fact, components, detail
+            ))
 
-        # Python's stable sort preserves fact insertion order for equal scores.
-        eligible.sort(key=lambda item: -item[0])
-        if not eligible or eligible[0][0] < self.min_score_threshold:
+        # Category compatibility is a stable tie-break only, never part of the score.
+        eligible.sort(key=lambda item: (-item[0], not item[1]))
+        counts["scored"] = len(eligible)
+        threshold_eligible = []
+        for score, category_compatible, fact, components, detail in eligible:
+            if score >= self.min_score_threshold:
+                detail["threshold_accepted"] = True
+                counts["threshold_accepted"] += 1
+                threshold_eligible.append(
+                    (score, category_compatible, fact, components, detail)
+                )
+            else:
+                detail["threshold_accepted"] = False
+                detail["rejection_reason"] = "below_threshold"
+                counts["rejected_threshold"] += 1
+
+        diagnostics.update(counts)
+        if counts["candidates_seen"] > len(candidate_details):
+            diagnostics["candidate_details_omitted"] = (
+                counts["candidates_seen"] - len(candidate_details)
+            )
+        if not threshold_eligible:
+            diagnostics["rejection"] = "no_candidate_met_threshold"
             return MemoryRead()
-        # A passing best match does not make lower-scoring facts pass the cutoff.
-        eligible = [
-            item for item in eligible
-            if item[0] >= self.min_score_threshold
-        ]
 
-        selected: list[tuple[dict, dict[str, float]]] = []
+        selected: list[tuple[dict, dict[str, float], dict[str, object]]] = []
         lines: list[str] = []
-        for _, fact, components in eligible:
+        for _, _, fact, components, detail in threshold_eligible:
             proposed_lines = lines + [self._line(fact)]
             proposed_text = "\n".join(proposed_lines)
             if count_tokens(proposed_text) <= budget_tokens:
-                selected.append((fact, components))
+                selected.append((fact, components, detail))
                 lines = proposed_lines
+                detail["selected"] = True
+            else:
+                detail["selected"] = False
+                detail["rejection_reason"] = "over_token_budget"
+                counts["rejected_budget"] += 1
 
         if not selected:
+            diagnostics.update(counts)
+            diagnostics["rejection"] = "no_candidate_fit_budget"
             return MemoryRead()
 
+        counts["selected"] = len(selected)
+        diagnostics.update(counts)
         accessed_at = now.isoformat()
         items = []
         retrieval_hint_parts = []
-        for fact, components in selected:
+        for fact, components, _ in selected:
             fact["last_accessed_at"] = accessed_at
             items.append({
                 "fact_id": fact["fact_id"],
