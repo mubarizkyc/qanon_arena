@@ -15,8 +15,9 @@ WORK="$(dirname "$REPO")/secret_run"
 rm -rf "$WORK"; mkdir -p "$WORK"
 
 N=$(grep -c . "$Q"); HALF=$(( (N + 1) / 2 ))
-grep . "$Q" | head -n "$HALF" > "$WORK/q_part1.jsonl"
-grep . "$Q" | tail -n +"$((HALF + 1))" > "$WORK/q_part2.jsonl"
+grep . "$Q" > "$WORK/q_all.jsonl"   # drop blank lines; no pipe, so no SIGPIPE under pipefail
+sed -n "1,${HALF}p" "$WORK/q_all.jsonl" > "$WORK/q_part1.jsonl"
+sed -n "$((HALF + 1)),\$p" "$WORK/q_all.jsonl" > "$WORK/q_part2.jsonl"
 echo "conversations: $N  ->  part1 $(wc -l < "$WORK/q_part1.jsonl"), part2 $(wc -l < "$WORK/q_part2.jsonl")"
 
 for P in 1 2; do  # clean copies of the code (no old results/traces)
