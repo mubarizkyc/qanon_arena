@@ -103,6 +103,27 @@ retrieval hint replaces long window text, cuts tokens per turn by 16\%. Training
 (its interval includes zero), and the interaction is near zero, so the two neither add up nor clearly
 interfere: M2+A1 is $3.7$ points below M2+A0, roughly the training effect alone.
 
+\paragraph{Secret test (sample).} We ran our best version, M2+A0 (seed 13), on a 70-conversation sample of the
+secret test (14 per type, 173 turns); see Section~\ref{sec:\groupid-limits}. The gold answers are withheld, so
+Table~\ref{tab:\groupid-secret} compares only answer behaviour, over all turns, with the same version on dev.
+The behaviour carries over. The bot never abstains on T1/T2, abstains on every T5 conversation (14/14;
+19/20 on dev), and keeps the same abstention pattern on the filler turns of T3/T4. Memory still costs about
+2 tokens per turn. All 173 answers parsed, and every turn has a complete trace.
+
+\begin{table}[h]
+\centering\small
+\caption{M2+A0, seed 13: dev (all 241 turns) vs.\ the secret-test sample (all 173 turns). Answer behaviour only.}
+\label{tab:\groupid-secret}
+\begin{tabular}{lcccccc}
+\toprule
+Split & Abstain & With citation & T5 conv.\ abstained & Tokens/turn & Mem.\ tokens/turn & Latency p50 / p95 (ms) \\
+\midrule
+Dev & 39.0\% & 60.2\% & 19/20 & 1558 & 2.0 & 9184 / 22974 \\
+Secret sample & 42.8\% & 59.0\% & 14/14 & 1594 & 2.1 & 7852 / 19893 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
 \begin{table}[h]
 \centering\small
 \caption{Ablation inside the memory: M2 read threshold (dev, 241 turns). Recall = all gold documents in the
@@ -223,7 +244,7 @@ This is a course prototype, not legal advice; every answer carries the starter-c
 \begin{itemize}[leftmargin=*,nosep]
 \item \textbf{Tuned on the reported set.} The 2.07 threshold was picked on dev, the set reported here, and the
 sweep in Table~\ref{tab:\groupid-ablation} is also on dev, so the M2 numbers are optimistic, and the default sits
-just below a recall cliff. We have no secret-test runs to check this on held-out data.
+just below a recall cliff. The secret-test sample shows the same memory behaviour (2.1 memory tokens per turn), but without gold answers it cannot confirm accuracy on held-out data.
 \item \textbf{Ablation without a model.} The threshold sweep measures memory and retrieval exactly (checked against
 the logged runs) but not the model's answers, so it gives a composite score only at the default.
 \item \textbf{Errors a lay user cannot see.} A grounded but wrong citation (CA-132 for PPC-132) looks
@@ -235,7 +256,11 @@ and ``1929'' matches an unrelated amendment note; some wrong answers count as co
 so the intervals do not include training variance.
 \item \textbf{Scope.} Seven Acts and a sample of Sindh High Court judgments; BM25 misses paraphrased
 questions (``hurt'' does not retrieve PPC-332).
-\item \textbf{Deviations from the fixed controls:} none.
+\item \textbf{Secret test run in reduced form.} With the remaining GPU budget we ran only M2+A0, seed 13, on a
+70-conversation sample of the secret test (14 per type, 173 of 931 turns), split across two T4s and merged unchanged.
+The other conversations, versions and seeds have no test answers, so the leaderboard score covers this sample only.
+\item \textbf{Deviations from the fixed controls:} none (model, documents, retrieval, budgets, training limits
+and seeds as given; details in \texttt{DEVIATIONS.md}).
 \end{itemize}
 
 \section*{Contributions}

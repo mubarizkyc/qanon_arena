@@ -75,6 +75,9 @@ What training changed (dev traces):
 - **Ungrounded citations rose sharply.** The citation checker removed a citation on 33.2% of M0+A1 turns and 29.2% of M2+A1 turns. Without training the figures are 5.5% (M0+A0) and 1.1% (M2+A0). The checker drops these citations before scoring, so they never reach the user, but those answers then have no valid citation.
 - **Without memory, A1 guesses instead of abstaining.** On M0+A1 T3 failures the model often cites a frequent training-set section that was not retrieved: PPC-337E (10 turns), PPC-337F (9) or PPC-361 (7).
 
+## Secret test
+The A1 adapter was **not** run on the secret test. With the remaining GPU budget, only the best version, M2+A0 (no adapter), was run on a 70-conversation sample (see `DEVIATIONS.md`).
+
 ## Known failure cases
 All from `ERRORS.csv` (seed 13). Evidence comes from the trace's `retrieve`, `generate` and `cite_check` spans.
 

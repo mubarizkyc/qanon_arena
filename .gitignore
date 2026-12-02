@@ -12,3 +12,5 @@ report/*.aux
 report/*.log
 report/*.out
 secret_test_questions.jsonl
+secret_test_questions_trim.jsonl
+results_v3.zip
