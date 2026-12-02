@@ -64,8 +64,7 @@ attention and MLP projections, learning rate $2\times10^{-4}$ (cosine, 3\% warm-
 seed 13; batch 1 with 8-step gradient accumulation, 4-bit NF4 base, fp16 compute, completion-only loss.
 Training ran on Kaggle with 2$\times$ Tesla T4 attached; the notebook pins one GPU, and training took
 6\,h\,41\,min (24{,}060\,s; 13.37 allocated GPU-hours). Loss fell from 1.18 (step 10) to $\approx$0.15
-(step $\approx$460). Adapter: \url{https://drive.google.com/file/d/19wwMIUyUeUZlTStmrSXfJtMSfaK6h3OY/view?usp=sharing},
-hash \texttt{49f6f74d291f}.
+(step $\approx$460). Adapter: \url{https://drive.google.com/file/d/19wwMIUyUeUZlTStmrSXfJtMSfaK6h3OY/view?usp=sharing}.
 
 \subsection{Citation monitor}
 \texttt{cite\_check} compares every cited id (ignoring any \texttt{@version} suffix) with the ids retrieved
@@ -157,7 +156,7 @@ M2+A1 & 9072 & 19527 & 29.2\% & 2459 & 13.37$^\ast$ \\
 \end{tabular}\\[2pt]
 {\footnotesize $^\ast$One A1 adapter, shared by both rows: 6\,h\,41\,min on Kaggle with 2$\times$T4 allocated
 (training used one). Evaluation, kept separate from training: all 12 dev runs took 31{,}238.5\,s
-(8\,h\,41\,min, $\approx$17.35 allocated GPU-hours on 2$\times$T4); s/run is the manifest wall clock.}
+(8\,h\,41\,min, $\approx$17.35 allocated GPU-hours on 2$\times$T4); s/run is the mean wall-clock time of one run.}
 \end{table}
 
 \section{Analysis}
@@ -258,7 +257,5 @@ questions (``hurt'' does not retrieve PPC-332).
 \includegraphics[width=0.7\linewidth]{figures/sft_loss.png}
 \caption{A1 SFT training loss (Kaggle run).}
 \end{figure}
-Run manifests record config hash \texttt{f1c935f7080e}, prompt hash \texttt{20043fdea53f}, corpus hash
-\texttt{6e449a2a1669} and backend \texttt{hf} for all twelve dev runs.
 
 \end{document}
