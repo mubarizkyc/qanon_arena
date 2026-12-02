@@ -1,0 +1,264 @@
+% =====================================================================
+% QanoonArena - AI-4016 Assignment 3 - Step 6 paper section, group G03
+% Built from harness/paper/section_template.tex (headings, tables and macros kept).
+% Compile:  pdflatex section.tex   (figures/ must sit next to this file)
+% Every number below comes from results/ (dev split, 3 seeds) via
+% harness.summarize, scripts/dashboard.py (report/dashboard_data.csv),
+% ERRORS.csv, or the traces/ files named in the text.
+% =====================================================================
+\documentclass[11pt]{article}
+\usepackage[a4paper,margin=2.2cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{mathptmx}          % Times
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+\usepackage{enumitem}
+
+% ---- fill these in ---------------------------------------------------
+\newcommand{\groupid}{G03}
+\newcommand{\memtype}{M2 (structured fact memory)}
+\newcommand{\traintype}{A1 (QLoRA SFT)}
+\newcommand{\members}{Mubariz (22i-1104), Naveed (22i-0889), Kalbe Raza (22i-0794)}
+% ----------------------------------------------------------------------
+\newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
+
+\title{QanoonArena: \memtype{} with \traintype{}\\[2pt]\large Group \groupid{}}
+\author{\members}
+\date{AI-4016 Agentic AI, Fall 2026, FAST-NUCES Islamabad}
+
+\begin{document}
+\maketitle
+
+\section{Method}
+\label{sec:\groupid-method}
+
+\subsection{Memory}
+M2 keeps a per-session table of facts extracted only from the user's message, written once per turn in the
+\texttt{memory\_write} node after the answer is produced. Each record holds a category, a stable key, the
+user's own wording, an importance rating, UTC created/last-accessed times, the source turn and a status.
+Categories and fixed initial importance (1--10) are: \emph{parties} (role 8, relationship 6), \emph{dates} (8),
+\emph{offence} (9), \emph{sections} (7), \emph{location} (6) and \emph{other} identifiers (5).
+Retrieved documents, tool output, the assistant's answer, its legal conclusions and citation-check output are
+never written; \texttt{write()} does not read \texttt{answer} or graph state.
+\textbf{Corrections:} an explicit correction to the same key marks the old record \texttt{superseded} and
+links it to the new one; values the user explicitly rejects (``not 3 March'') and negated party claims are not
+stored; conflicting values without a correction cue are marked \texttt{conflicting} and withheld from reads.
+
+\textbf{Read policy.} Active, valid facts of the current session are scored on a 0--3 scale,
+$s(m\mid q)=0.99^{\Delta t}+\mathrm{importance}(m)/10+\cos(m,q)$, with $\Delta t$ in hours since last access
+and $\cos$ a clamped cosine between sparse bag-of-words vectors (with fixed legal/conversational aliases).
+Facts below a threshold of $2.07$ are discarded; the rest are added in rank order while the rendered text
+fits the fixed \texttt{memory\_budget\_tokens}$=768$, ties broken by category compatibility.
+The selected values are also appended to the retrieval query as a hint. The threshold was chosen by a replay
+sweep of fact precision/recall on the dev set (Section~\ref{sec:\groupid-limits}).
+Memory is switched off by running \texttt{--memory M0} (the fixed 2-turn window); nothing else changes.
+
+\subsection{Training}
+A1 is a QLoRA SFT adapter on \texttt{Qwen/Qwen3-4B-Instruct-2507}. Data: 1{,}851 examples built by
+\texttt{harness.build\_sft\_data} from the training split in the bot's exact prompt format with the M0 window
+(so one adapter serves M0 and M2); \texttt{harness.leakage\_check} reports no overlap with evaluation
+questions. Settings match \texttt{config.yaml}: 2 epochs, LoRA $r{=}16$, $\alpha{=}32$, dropout 0.05 on all
+attention and MLP projections, learning rate $2\times10^{-4}$ (cosine, 3\% warm-up), max length 2048,
+seed 13; batch 1 with 8-step gradient accumulation, 4-bit NF4 base, fp16 compute, completion-only loss.
+Training ran on Kaggle with 2$\times$ Tesla T4 attached; the notebook pins one GPU, and training took
+6\,h\,41\,min (24{,}060\,s; 13.37 allocated GPU-hours). Loss fell from 1.18 (step 10) to $\approx$0.15
+(step $\approx$460). Adapter: \url{https://drive.google.com/file/d/19wwMIUyUeUZlTStmrSXfJtMSfaK6h3OY/view?usp=sharing},
+hash \texttt{49f6f74d291f}.
+
+\subsection{Citation monitor}
+\texttt{cite\_check} compares every cited id (ignoring any \texttt{@version} suffix) with the ids retrieved
+this turn. Ungrounded citations are \emph{dropped} from the answer before it is shown or scored, and logged in
+the \texttt{cite\_check} span (\texttt{ungrounded}, \texttt{n\_ungrounded}, \texttt{action}). We drop rather
+than block so a correct answer text is not lost because of one fabricated id. As a result the scorer's
+\texttt{ungrounded\_rate} is 0 for every run; the true rate is read from the spans (Table~\ref{tab:\groupid-cost}).
+
+\section{Results}
+\label{sec:\groupid-results}
+
+Table~\ref{tab:\groupid-main} gives the four versions on the practice set, the mean over the three
+fixed seeds, with 95\% bootstrap confidence intervals over conversations. Paste the rows printed
+by \texttt{python -m harness.summarize --group \groupid{} --split dev --latex}.
+
+\begin{table}[h]
+\centering\small
+\caption{Four versions of group \groupid{} on the practice set (mean of 3 seeds, 95\% CI).}
+\label{tab:\groupid-main}
+\begin{tabular}{lcccccr}
+\toprule
+Version & Score & Accuracy & Citation F1 & Abstain F1 & Memory recall & Tokens/turn \\
+\midrule
+M0+A0 & 62.36 [55.08, 69.36] & 0.65 [0.56, 0.74] & 0.52 [0.42, 0.63] & 0.62 [0.46, 0.74] & 0.32 [0.20, 0.46] & 1697 \\
+M2+A0 & 90.47 [85.21, 94.52] & 0.86 [0.79, 0.92] & 0.89 [0.83, 0.95] & 0.97 [0.91, 1.00] & 0.85 [0.72, 0.95] & 1420 \\
+M0+A1 & 59.38 [54.10, 64.73] & 0.53 [0.43, 0.63] & 0.48 [0.38, 0.60] & 1.00 [1.00, 1.00] & 0.08 [0.02, 0.16] & 1607 \\
+M2+A1 & 86.79 [81.58, 92.07] & 0.80 [0.72, 0.87] & 0.87 [0.80, 0.94] & 1.00 [1.00, 1.00] & 0.76 [0.63, 0.89] & 1391 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Effects.} Memory effect: $+27.90$ [$+21.91$, $+33.95$] points. Training effect: $-3.16$
+[$-7.47$, $+1.16$] points. Interaction: $-0.75$ [$-8.30$, $+6.25$] points.
+Memory is the only clearly positive factor: it raises memory recall from 0.32 to 0.85 and, because the
+retrieval hint replaces long window text, cuts tokens per turn by 16\%. Training does not help on average
+(its interval includes zero), and the interaction is near zero, so the two neither add up nor clearly
+interfere: M2+A1 is $3.7$ points below M2+A0, roughly the training effect alone.
+
+\begin{table}[h]
+\centering\small
+\caption{Ablation inside the memory: M2 read threshold (dev, 241 turns). Recall = all gold documents in the
+retrieved top-5, on the 40 memory-dependent and 40 other cited turns. Memory tokens are those added to the
+prompt (Qwen tokenizer). Rows other than M0 are a model-free replay (\texttt{scripts/memory\_threshold\_sweep.py});
+the M0 row is read from its logged traces. Score is shown only where a full run exists.}
+\label{tab:\groupid-ablation}
+\begin{tabular}{lccccc}
+\toprule
+Setting & Score & Recall (mem.) & Recall (other) & Mem.\ tokens/turn & Turns using mem. \\
+\midrule
+M0 window (no M2), logged & 62.36 & 0.000 & 0.975 & 132.3 & -- \\
+threshold 0.0 (no filter) & -- & 0.925 & 0.975 & 12.49 & 58.5\% \\
+threshold 2.00 & -- & 0.950 & 0.975 & 2.76 & 22.4\% \\
+threshold 2.07 (default) & 90.47 & 0.950 & 0.975 & 2.02 & 16.6\% \\
+threshold 2.10 & -- & 0.775 & 0.975 & 1.56 & 13.7\% \\
+threshold 2.20 & -- & 0.075 & 0.975 & 0.10 & 0.8\% \\
+threshold $\geq$2.30 (never read) & -- & 0.025 & 0.975 & 0.00 & 0.0\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Memory experiment.} M2 writes only from the user's messages, so memory and retrieval do not depend on
+the model or the adapter. We therefore swept the read threshold by replaying the real \texttt{FactMemory} and the
+fixed BM25 retriever over all 100 dev conversations. At 2.07 the replay matches all six logged M2 runs exactly:
+1{,}446 turns, with identical memory text, memory tokens and retrieved ids. The threshold behaves like a cliff.
+Below about 1.9 every stored fact is read, because a fact with no word overlap still scores up to 1.9 on
+recency plus importance. Memory then enters 58.5\% of turns at six times the token cost, and irrelevant facts in
+the retrieval hint lower recall on memory turns from 0.950 to 0.925. Between 1.9 and 2.07 recall stays at its
+best while memory cost falls to 2.0 tokens per turn. Just above the default it collapses (0.775 at 2.10, 0.075 at
+2.20), and from 2.3 no fact is read, which reproduces the M0 failure (0.000 on memory turns). Non-memory turns are
+unaffected throughout (0.975). Memory therefore helps through the retrieval hint, not through prompt length:
+the hint costs 2 tokens per turn against 132 for the M0 window. The default sits at the edge of the cliff, so a
+value near 2.0 is safer for unseen data. We did not rerun the chatbot at other thresholds (no further GPU time),
+so only the default has a composite score.
+
+\begin{table}[h]
+\centering\small
+\caption{Cost of each version (dev, mean of 3 seeds). Ungrounded = turns where \texttt{cite\_check}
+removed at least one citation, over all 723 traced turns.}
+\label{tab:\groupid-cost}
+\begin{tabular}{lccccc}
+\toprule
+Version & Latency p50 (ms) & Latency p95 (ms) & Ungrounded & Eval.\ s/run & Training GPU-h \\
+\midrule
+M0+A0 & 9008 & 20082 & 5.5\% & 2921 & 0 \\
+M2+A0 & 8152 & 19832 & 1.1\% & 2345 & 0 \\
+M0+A1 & 9667 & 20981 & 33.2\% & 2585 & 13.37$^\ast$ \\
+M2+A1 & 9072 & 19527 & 29.2\% & 2459 & 13.37$^\ast$ \\
+\bottomrule
+\end{tabular}\\[2pt]
+{\footnotesize $^\ast$One A1 adapter, shared by both rows: 6\,h\,41\,min on Kaggle with 2$\times$T4 allocated
+(training used one). Evaluation, kept separate from training: all 12 dev runs took 31{,}238.5\,s
+(8\,h\,41\,min, $\approx$17.35 allocated GPU-hours on 2$\times$T4); s/run is the manifest wall clock.}
+\end{table}
+
+\section{Analysis}
+\label{sec:\groupid-analysis}
+
+\begin{table}[h]
+\centering\small
+\caption{Labelled failures per version (primary codes E1 to E8, from \texttt{ERRORS.csv}; 15 per version,
+seed 13, one row per distinct turn).}
+\label{tab:\groupid-errors}
+\begin{tabular}{lcccccccc}
+\toprule
+Version & E1 & E2 & E3 & E4 & E5 & E6 & E7 & E8 \\
+\midrule
+M0+A0 & 2 & 0 & 8 & 0 & 1 & 1 & 0 & 3 \\
+M2+A0 & 6 & 2 & 0 & 0 & 3 & 1 & 0 & 3 \\
+M0+A1 & 2 & 0 & 12 & 0 & 1 & 0 & 0 & 0 \\
+M2+A1 & 6 & 3 & 0 & 0 & 6 & 0 & 0 & 0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Labels were assigned by fixed rules over trace evidence (gold document in the retrieved top-5, cited ids,
+abstain flag, whether the needed turn-1 fact reached the query; \texttt{scripts/error\_labelling/}) and checked by
+hand; turns where no code fitted cleanly (right judgment cited, provision in context, but misread) were left
+out rather than forced. Rows are sampled in proportion to each version's code mix, so the table shows the
+mix, not error totals.
+Without memory, forgetting dominates (E3, 20 of 30 M0 rows): the turn-1 fact leaves the 2-turn window and
+retrieval returns unrelated judgments. The two M0 versions fail differently. The base model says it is not
+sure (all 8 M0+A0 E3 rows carry E7 as secondary), while A1 never abstains and instead cites a frequent
+training-set section that was not retrieved (PPC-337E, PPC-337F or PPC-361 on 26 of 60 M0+A1 T3 failures
+across seeds). With memory, E3 disappears and the remaining errors are retrieval (E1) and choosing the wrong
+section among retrieved ones (E5). This explains the training result: A1 fixed over-abstention (abstain F1
+$0.62\rightarrow1.00$) but raised ungrounded citations to about 30\% of turns, so the gain in one weighted
+component is cancelled by losses in accuracy and citation F1. The base model's E8 errors are malformed ids
+(\texttt{SHC-142008] Abdul Rahim v. State\ldots}, or the literal \texttt{MEMORY}); A1 learned the id format.
+
+\paragraph{Success trace} (M2+A0, seed 13, DEV-T3-0041). \emph{Turn 1:} ``\ldots offence requiring a particular
+intent or knowledge committed by one who is intoxicated. It happened on 15 September 2025.''
+\texttt{memory\_write} adds \texttt{dates/incident\_date} and \texttt{offence/incident\_details}.
+\emph{Turns 2--4} are filler (family, neighbour, messages); \texttt{memory\_read} returns nothing because no fact
+clears the 2.07 threshold, and turn 3 adds \texttt{relationship:neighbour}. \emph{Turn 5:} ``Based on what I
+told you at the start, which section \ldots applies?'' \texttt{memory\_read} returns one item (19 tokens):
+\texttt{offence (incident\_details): offence requiring \ldots intoxicated}. Appended to the query, it makes
+PPC-86 the top hit (BM25 57.1 vs 24.3 next); the answer ``Section 86 of the Pakistan Penal Code, 1860
+applies'' cites \texttt{PPC-86}, \texttt{cite\_check} action \texttt{none}, 1{,}021 prompt tokens.
+Under M0 the same turn retrieves only judgments and the model says it is not sure.
+
+\paragraph{Failure trace} (M2+A1, seed 13, DEV-T4-0063). \emph{Turn 1:} ``I am preparing a case note on section
+132 of the Pakistan Penal Code, 1860.'' \texttt{memory\_write} adds a \texttt{sections} fact with key
+\texttt{section:pakistan} and value \texttt{section 132}. (The model abstains here although PPC-132 was
+retrieved; the turn is not scored.) \emph{Turns 2 and 4} are filler; the model cites \texttt{CA-14} and
+\texttt{CPC-11}, neither retrieved, and \texttt{cite\_check} drops both. \emph{Turn 5:} ``Has this section been
+amended?'' \texttt{memory\_read} returns \texttt{sections (section:pakistan): section 132} (12 tokens). The Act
+name survives only as one word of the key, not in the value used for the hint, so the query ends in
+``section 132'' and BM25 ranks \texttt{CA-132} (17.8) above \texttt{PPC-132} (16.2). The model answers with the
+Contract Act's 1949 amendment and cites \texttt{CA-132}: grounded, so not removed, but wrong (E5).
+The same loss of the Act name explains the M2 E1 rows on T4 (TPA-5 and AA-27 never retrieved).
+Storing the full Act name in the value is the obvious fix; we did not apply it after seeing dev results.
+
+\section{Limitations and ethics}
+\label{sec:\groupid-limits}
+This is a course prototype, not legal advice; every answer carries the starter-code disclaimer.
+\begin{itemize}[leftmargin=*,nosep]
+\item \textbf{Tuned on the reported set.} The 2.07 threshold was picked on dev, the set reported here, and the
+sweep in Table~\ref{tab:\groupid-ablation} is also on dev, so the M2 numbers are optimistic, and the default sits
+just below a recall cliff. We have no secret-test runs to check this on held-out data.
+\item \textbf{Ablation without a model.} The threshold sweep measures memory and retrieval exactly (checked against
+the logged runs) but not the model's answers, so it gives a composite score only at the default.
+\item \textbf{Errors a lay user cannot see.} A grounded but wrong citation (CA-132 for PPC-132) looks
+exactly like a correct one, and a dropped citation leaves an uncited answer that still sounds confident.
+\item \textbf{Scoring noise.} The practice-set keyword rule is a substring match, so ``86'' matches ``1860''
+and ``1929'' matches an unrelated amendment note; some wrong answers count as correct
+(e.g.\ M2+A1 DEV-T3-0041, DEV-T4-0072).
+\item \textbf{One training run.} The adapter was trained once (seed 13); evaluation seeds vary decoding only,
+so the intervals do not include training variance.
+\item \textbf{Scope.} Seven Acts and a sample of Sindh High Court judgments; BM25 misses paraphrased
+questions (``hurt'' does not retrieve PPC-332).
+\item \textbf{Deviations from the fixed controls:} none.
+\end{itemize}
+
+\section*{Contributions}
+\begin{itemize}[leftmargin=*,nosep]
+\item Mubariz (22i-1104): code and report.
+\item Naveed (22i-0889): code and training.
+\item Kalbe Raza (22i-0794): training, results gathering and report.
+\end{itemize}
+
+\appendix
+\section{Appendix}
+\begin{figure}[h]
+\centering
+\includegraphics[width=\linewidth]{figures/dashboard.png}
+\caption{Step 4 dashboard: the four versions on dev (\texttt{scripts/dashboard.py}).}
+\end{figure}
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.7\linewidth]{figures/sft_loss.png}
+\caption{A1 SFT training loss (Kaggle run).}
+\end{figure}
+Run manifests record config hash \texttt{f1c935f7080e}, prompt hash \texttt{20043fdea53f}, corpus hash
+\texttt{6e449a2a1669} and backend \texttt{hf} for all twelve dev runs.
+
+\end{document}

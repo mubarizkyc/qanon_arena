@@ -71,6 +71,9 @@ score(m | q) = α × recency(m) + β × importance(m) + γ × relevance(m,q)
   precision fell to 0.816. These labels use `depends_on_turns` as a provenance
   proxy, not a human judgment that each individual fact is semantically
   relevant. The constructor accepts a threshold from 0 to 3.
+  A reproducible sweep of the threshold against retrieval of the gold document and memory
+  token cost is in `scripts/memory_threshold_sweep.py` (output `report/memory_sweep.csv`);
+  it matches the logged M2 runs exactly at 2.07.
 - **Selection:** rank by final score, with category compatibility used only to
   break equal-score ties. Exclude every candidate below the threshold, then add
   candidates in rank order only when the complete rendered text fits
